@@ -1,12 +1,27 @@
 import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
+import { useFonts } from 'expo-font';
+import { Ionicons } from '@expo/vector-icons';
+import * as SplashScreen from 'expo-splash-screen';
 import { ThemeProvider } from '../context/ThemeContext';
 import { supabase } from '../supabase';
 import * as Linking from 'expo-linking';
 
+SplashScreen.preventAutoHideAsync();
+
 export default function RootLayout() {
   const router = useRouter();
+
+  const [fontsLoaded, fontError] = useFonts({
+    ...Ionicons.font,
+  });
+
+  useEffect(() => {
+    if (fontsLoaded || fontError) {
+      SplashScreen.hideAsync();
+    }
+  }, [fontsLoaded, fontError]);
 
   // Registra o Service Worker para o PWA funcionar na Web
   useEffect(() => {
@@ -48,7 +63,7 @@ export default function RootLayout() {
       try {
         const hashIndex = url.indexOf('#');
         const queryStringIndex = url.indexOf('?');
-        
+
         let queryParams = {};
         if (hashIndex !== -1) {
           const hashStr = url.substring(hashIndex + 1);
@@ -75,6 +90,10 @@ export default function RootLayout() {
       }
     }
   };
+
+  if (!fontsLoaded && !fontError) {
+    return null;
+  }
 
   return (
     <ThemeProvider>

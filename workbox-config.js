@@ -5,5 +5,7 @@ module.exports = {
   ],
   swDest: 'dist/sw.js',
   navigateFallback: '/index.html',
-  maximumFileSizeToCacheInBytes: 5 * 1024 * 1024
+  maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+  skipWaiting: true,
+  clientsClaim: true,
 };

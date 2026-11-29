@@ -11,6 +11,7 @@ import {
   Alert,
   TextInput,
   Platform,
+  Modal,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -18,10 +19,45 @@ import { useRouter, useLocalSearchParams } from 'expo-router';
 import { useTheme } from '../../context/ThemeContext';
 import { supabase } from '../../supabase';
 
+const CLASSES_OFERTA = ['ADULTOS', 'JOVENS', 'JUNIORES', 'CRIANÇA'];
+
 // Deixa o valor do banco com a primeira letra maiúscula (ex.: "superintendente" -> "Superintendente")
 const formatarTipo = (tipo) => {
   if (!tipo) return '—';
   return tipo.charAt(0).toUpperCase() + tipo.slice(1).toLowerCase();
+};
+
+// Retorna a data de hoje no formato brasileiro: "DD/MM/AAAA"
+const getHojeBR = () => {
+  const hoje = new Date();
+  const dia = String(hoje.getDate()).padStart(2, '0');
+  const mes = String(hoje.getMonth() + 1).padStart(2, '0');
+  const ano = hoje.getFullYear();
+  return `${dia}/${mes}/${ano}`;
+};
+
+// Aplica máscara DD/MM/AAAA enquanto o usuário digita
+const aplicarMascaraDataBR = (texto) => {
+  const digitos = String(texto || '').replace(/\D/g, '').slice(0, 8);
+  if (digitos.length <= 2) return digitos;
+  if (digitos.length <= 4) return `${digitos.slice(0, 2)}/${digitos.slice(2)}`;
+  return `${digitos.slice(0, 2)}/${digitos.slice(2, 4)}/${digitos.slice(4)}`;
+};
+
+// Converte "29/11/2026" -> "2026-11-29"
+const brParaIso = (brData) => {
+  const limpo = String(brData || '').trim();
+  const partes = limpo.split('/');
+  if (partes.length !== 3) return '';
+  const [dia, mes, ano] = partes;
+  if (dia.length !== 2 || mes.length !== 2 || ano.length !== 4) return '';
+
+  const d = parseInt(dia, 10);
+  const m = parseInt(mes, 10);
+  const a = parseInt(ano, 10);
+  if (m < 1 || m > 12 || d < 1 || d > 31 || a < 1900) return '';
+
+  return `${ano}-${mes}-${dia}`;
 };
 
 export default function Home() {
@@ -37,6 +73,20 @@ export default function Home() {
     tipo: '',
     email: '',
   });
+
+  // Estado do Modal de Ofertas por Classe
+  const [ofertasModalVisivel, setOfertasModalVisivel] = useState(false);
+  const [dataDomingoOferta, setDataDomingoOferta] = useState(getHojeBR());
+  const [numeroLicaoOferta, setNumeroLicaoOferta] = useState('1');
+  const [trimestreOferta, setTrimestreOferta] = useState('2027-1');
+  const [valoresOferta, setValoresOferta] = useState({
+    ADULTOS: '',
+    JOVENS: '',
+    JUNIORES: '',
+    CRIANÇA: '',
+  });
+  const [loadingOfertas, setLoadingOfertas] = useState(false);
+  const [salvandoOfertas, setSalvandoOfertas] = useState(false);
 
   // Troca de senha dentro do app
   const [senhaVisivel, setSenhaVisivel] = useState(false);
@@ -89,6 +139,102 @@ export default function Home() {
   useEffect(() => {
     carregarPerfil();
   }, [carregarPerfil]);
+
+  // Carrega ofertas já salvas para a data informada (convertendo DD/MM/AAAA -> AAAA-MM-DD)
+  const carregarOfertasPorData = useCallback(async (dataBr) => {
+    const dataIso = brParaIso(dataBr);
+    if (!dataIso) return;
+
+    try {
+      setLoadingOfertas(true);
+      const { data, error } = await supabase
+        .from('ofertas_licao')
+        .select('classe, valor, numero_licao, trimestre')
+        .eq('data_domingo', dataIso);
+
+      if (error) throw error;
+
+      const preenchido = {
+        ADULTOS: '',
+        JOVENS: '',
+        JUNIORES: '',
+        CRIANÇA: '',
+      };
+
+      (data || []).forEach((item) => {
+        if (CLASSES_OFERTA.includes(item.classe)) {
+          preenchido[item.classe] = String(item.valor ?? '').replace('.', ',');
+        }
+        if (item.numero_licao) setNumeroLicaoOferta(String(item.numero_licao));
+        if (item.trimestre) setTrimestreOferta(String(item.trimestre));
+      });
+
+      setValoresOferta(preenchido);
+    } catch (err) {
+      console.log('Erro ao carregar ofertas da data:', err.message);
+    } finally {
+      setLoadingOfertas(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (ofertasModalVisivel) {
+      carregarOfertasPorData(dataDomingoOferta);
+    }
+  }, [ofertasModalVisivel, dataDomingoOferta, carregarOfertasPorData]);
+
+  const handleChangeValorClasse = (classe, texto) => {
+    const limpo = texto.replace(/[^0-9.,]/g, '');
+    setValoresOferta((prev) => ({ ...prev, [classe]: limpo }));
+  };
+
+  const calcularTotalOfertasDomingo = () => {
+    return CLASSES_OFERTA.reduce((soma, classe) => {
+      const numero = parseFloat(String(valoresOferta[classe] || '0').replace(',', '.'));
+      return soma + (Number.isNaN(numero) ? 0 : numero);
+    }, 0);
+  };
+
+  const salvarOfertasDomingo = async () => {
+    const dataIso = brParaIso(dataDomingoOferta);
+    if (!dataIso) {
+      Alert.alert('Data inválida', 'Use o formato DD/MM/AAAA (ex.: 29/11/2026).');
+      return;
+    }
+
+    try {
+      setSalvandoOfertas(true);
+      const { data: authData } = await supabase.auth.getUser();
+      const userId = authData?.user?.id || null;
+      const numLicao = parseInt(numeroLicaoOferta, 10);
+
+      const registros = CLASSES_OFERTA.map((classe) => {
+        const valorNum = parseFloat(String(valoresOferta[classe] || '0').replace(',', '.'));
+        return {
+          data_domingo: dataIso,
+          numero_licao: Number.isNaN(numLicao) ? null : numLicao,
+          trimestre: trimestreOferta.trim() || '2027-1',
+          classe,
+          valor: Number.isNaN(valorNum) ? 0 : valorNum,
+          registrado_por: userId,
+          updated_at: new Date().toISOString(),
+        };
+      });
+
+      const { error } = await supabase
+        .from('ofertas_licao')
+        .upsert(registros, { onConflict: 'data_domingo,classe' });
+
+      if (error) throw error;
+
+      Alert.alert('Sucesso', 'Ofertas das classes salvas! Já aparecem em Relatórios.');
+      setOfertasModalVisivel(false);
+    } catch (err) {
+      Alert.alert('Erro ao salvar ofertas', err.message || 'Tente novamente.');
+    } finally {
+      setSalvandoOfertas(false);
+    }
+  };
 
   const abrirPerfil = () => {
     setPerfilVisivel(true);
@@ -224,6 +370,31 @@ export default function Home() {
           </TouchableOpacity>
         </View>
 
+        {/* Card de Ofertas por Classe (Secretaria / Superintendência) */}
+        <View
+          style={[
+            styles.ofertaCardBanner,
+            { backgroundColor: corCard, borderColor: corBorda },
+          ]}
+        >
+          <View style={{ flex: 1, paddingRight: 12 }}>
+            <Text style={[styles.ofertaBannerTitle, { color: corTexto }]}>
+              Ofertas por Classe (Lição)
+            </Text>
+            <Text style={[styles.ofertaBannerSub, { color: corSub }]}>
+              Adultos, Jovens, Juniores e Criança por domingo
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.ofertaBtn}
+            onPress={() => setOfertasModalVisivel(true)}
+            activeOpacity={0.85}
+          >
+            <Ionicons name="wallet-outline" size={18} color="#FFF" />
+            <Text style={styles.ofertaBtnText}>Lançar</Text>
+          </TouchableOpacity>
+        </View>
+
         <Text style={[styles.sectionTitle, { color: corTexto }]}>Painel da EBD</Text>
 
         {/* Grelha de Módulos EBD */}
@@ -284,7 +455,6 @@ export default function Home() {
             <Text style={[styles.gridSub, { color: corSub }]}>Controle de caixa</Text>
           </TouchableOpacity>
 
-          {/* NOVO: Leitura Semanal */}
           <TouchableOpacity style={cardModulo} onPress={() => router.push('/leitura-semanal')} activeOpacity={0.8}>
             <View style={[styles.iconCircle, { backgroundColor: isDarkMode ? 'rgba(13, 148, 136, 0.2)' : '#CCFBF1' }]}>
               <Ionicons name="reader-outline" size={22} color={isDarkMode ? '#2DD4BF' : '#0D9488'} />
@@ -294,6 +464,93 @@ export default function Home() {
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      {/* ============ MODAL DE OFERTAS POR CLASSE ============ */}
+      <Modal
+        visible={ofertasModalVisivel}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setOfertasModalVisivel(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalBox, { backgroundColor: corCard, borderColor: corBorda }]}>
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: corTexto }]}>Ofertas da Lição / Domingo</Text>
+              <TouchableOpacity onPress={() => setOfertasModalVisivel(false)}>
+                <Ionicons name="close" size={24} color={corTexto} />
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView showsVerticalScrollIndicator={false}>
+              <View style={styles.rowInputs}>
+                <View style={{ flex: 1.5 }}>
+                  <Text style={[styles.modalLabel, { color: corSub }]}>Data (DD/MM/AAAA)</Text>
+                  <TextInput
+                    value={dataDomingoOferta}
+                    onChangeText={(txt) => setDataDomingoOferta(aplicarMascaraDataBR(txt))}
+                    placeholder="29/11/2026"
+                    placeholderTextColor={corSub}
+                    keyboardType="numeric"
+                    maxLength={10}
+                    style={[styles.modalInput, { color: corTexto, borderColor: corBorda, backgroundColor: corFundo }]}
+                  />
+                </View>
+                <View style={{ flex: 0.7 }}>
+                  <Text style={[styles.modalLabel, { color: corSub }]}>Lição</Text>
+                  <TextInput
+                    value={numeroLicaoOferta}
+                    onChangeText={setNumeroLicaoOferta}
+                    keyboardType="numeric"
+                    placeholder="1"
+                    placeholderTextColor={corSub}
+                    style={[styles.modalInput, { color: corTexto, borderColor: corBorda, backgroundColor: corFundo }]}
+                  />
+                </View>
+              </View>
+
+              {loadingOfertas ? (
+                <ActivityIndicator color="#2563EB" style={{ marginVertical: 16 }} />
+              ) : (
+                CLASSES_OFERTA.map((classe) => (
+                  <View key={classe} style={[styles.classeLinhaModal, { borderColor: corBorda }]}>
+                    <Text style={[styles.classeNomeModal, { color: corTexto }]}>{classe}</Text>
+                    <View style={[styles.valorInputBox, { backgroundColor: corFundo, borderColor: corBorda }]}>
+                      <Text style={{ color: corSub, fontWeight: '700' }}>R$</Text>
+                      <TextInput
+                        value={valoresOferta[classe]}
+                        onChangeText={(txt) => handleChangeValorClasse(classe, txt)}
+                        keyboardType="decimal-pad"
+                        placeholder="0,00"
+                        placeholderTextColor={corSub}
+                        style={[styles.valorInputTexto, { color: corTexto }]}
+                      />
+                    </View>
+                  </View>
+                ))
+              )}
+
+              <View style={[styles.totalDomingoBox, { backgroundColor: corFundo, borderColor: corBorda }]}>
+                <Text style={{ color: corSub, fontWeight: '600' }}>Total do Domingo</Text>
+                <Text style={{ color: '#16A34A', fontSize: 18, fontWeight: '800' }}>
+                  R$ {calcularTotalOfertasDomingo().toFixed(2).replace('.', ',')}
+                </Text>
+              </View>
+
+              <TouchableOpacity
+                style={[styles.btnSalvarOferta, salvandoOfertas && { opacity: 0.7 }]}
+                onPress={salvarOfertasDomingo}
+                disabled={salvandoOfertas}
+              >
+                {salvandoOfertas ? (
+                  <ActivityIndicator color="#FFF" />
+                ) : (
+                  <Text style={styles.btnSalvarOfertaTexto}>Salvar Ofertas</Text>
+                )}
+              </TouchableOpacity>
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
 
       {/* ============ TELA DE PERFIL (OVERLAY) ============ */}
       {perfilVisivel && (
@@ -318,7 +575,6 @@ export default function Home() {
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}
             >
-              {/* Cartão principal: avatar, nome e classe */}
               <View
                 style={[
                   styles.perfilCard,
@@ -349,7 +605,6 @@ export default function Home() {
                 )}
               </View>
 
-              {/* CONTATO */}
               <Text style={[styles.perfilSecao, { color: corSub }]}>CONTATO</Text>
               <View style={[styles.perfilBox, { backgroundColor: corCard, borderColor: corBorda }]}>
                 <View style={styles.linhaInfo}>
@@ -379,7 +634,6 @@ export default function Home() {
                 </View>
               </View>
 
-              {/* CONTA */}
               <Text style={[styles.perfilSecao, { color: corSub }]}>SEGURANÇA E CONTA</Text>
               <View style={[styles.perfilBox, { backgroundColor: corCard, borderColor: corBorda }]}>
                 <TouchableOpacity style={styles.linhaInfo} onPress={alterarSenha} activeOpacity={0.7}>
@@ -530,6 +784,92 @@ const styles = StyleSheet.create({
     elevation: 3,
   },
   primaryBtnText: { color: '#FFF', fontWeight: '700', marginLeft: 8, fontSize: 14 },
+
+  ofertaCardBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    padding: 16,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  ofertaBannerTitle: { fontSize: 15, fontWeight: '700' },
+  ofertaBannerSub: { fontSize: 12, marginTop: 2 },
+  ofertaBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#16A34A',
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  ofertaBtnText: { color: '#FFF', fontWeight: '700', fontSize: 13 },
+
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    justifyContent: 'center',
+    padding: 18,
+  },
+  modalBox: {
+    borderRadius: 18,
+    borderWidth: 1,
+    padding: 18,
+    maxHeight: '88%',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 14,
+  },
+  modalTitle: { fontSize: 17, fontWeight: '700' },
+  rowInputs: { flexDirection: 'row', gap: 10, marginBottom: 14 },
+  modalLabel: { fontSize: 11, fontWeight: '600', marginBottom: 4 },
+  modalInput: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 14,
+  },
+  classeLinhaModal: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 8,
+    borderBottomWidth: 1,
+  },
+  classeNomeModal: { fontSize: 14, fontWeight: '700' },
+  valorInputBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    width: 125,
+    gap: 4,
+  },
+  valorInputTexto: { flex: 1, textAlign: 'right', paddingVertical: 7, fontSize: 15, fontWeight: '700' },
+  totalDomingoBox: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 14,
+    marginBottom: 14,
+  },
+  btnSalvarOferta: {
+    backgroundColor: '#2563EB',
+    paddingVertical: 13,
+    borderRadius: 12,
+    alignItems: 'center',
+  },
+  btnSalvarOfertaTexto: { color: '#FFF', fontSize: 15, fontWeight: '700' },
+
   sectionTitle: { fontSize: 17, fontWeight: '700', marginTop: 8, letterSpacing: -0.3 },
   gridContainer: {
     flexDirection: 'row',
@@ -559,7 +899,6 @@ const styles = StyleSheet.create({
   gridTitle: { fontSize: 14, fontWeight: '700', letterSpacing: -0.2 },
   gridSub: { fontSize: 11, marginTop: 2 },
 
-  // ---------- Estilos do Perfil ----------
   perfilContainer: { flex: 1 },
   perfilTopBar: {
     flexDirection: 'row',
@@ -646,7 +985,6 @@ const styles = StyleSheet.create({
   infoValor: { fontSize: 15, fontWeight: '600', marginTop: 1 },
   divisor: { height: 1 },
 
-  // ---------- Formulário de troca de senha ----------
   formSenha: { paddingHorizontal: 16, paddingBottom: 16, gap: 12 },
   inputSenha: {
     borderWidth: 1,
