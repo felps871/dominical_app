@@ -20,7 +20,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
-
 import { autenticarUsuario } from '../services/Authservice';
 
 const ROTA_CADASTRO = '/cadastro';
@@ -122,7 +121,7 @@ const validarSenha = (valor) => {
 export default function Login() {
   const router = useRouter();
   const { theme, isDarkMode, toggleTheme } = useTheme();
-  const { cadastro, email: emailParam } = useLocalSearchParams();
+  const { cadastro, email: emailParam, confirmar } = useLocalSearchParams();
 
   const senhaRef = useRef(null);
 
@@ -181,9 +180,12 @@ export default function Login() {
     if (typeof emailParam === 'string' && emailParam) setEmail(emailParam);
     setAviso({
       tipo: 'sucesso',
-      texto: 'Conta criada com sucesso! Entre com o seu e-mail e a senha.',
+      texto:
+        confirmar === '1'
+          ? 'Conta criada! Confirme o link enviado no seu e-mail antes de entrar.'
+          : 'Conta criada com sucesso! Entre com o seu e-mail e a senha.',
     });
-  }, [cadastro, emailParam]);
+  }, [cadastro, emailParam, confirmar]);
 
   const gradientColors = isDarkMode
     ? ['#0f172a', '#1e3a8a']
@@ -243,13 +245,16 @@ export default function Login() {
       await gravarCredenciais(emailLogin);
 
       const { usuario } = resultado;
-      
+
       // Normaliza para minúsculas para garantir correspondência exata com o objeto de rotas
       const tipoNormalizado = usuario.tipoUsuario ? usuario.tipoUsuario.toLowerCase().trim() : '';
       const rota = ROTA_POR_PERFIL[tipoNormalizado];
-      
+
       if (!rota) {
-        setAviso({ tipo: 'erro', texto: `Perfil não reconhecido (${usuario.tipoUsuario || 'vazio'}).` });
+        setAviso({
+          tipo: 'erro',
+          texto: `Perfil não reconhecido (${usuario.tipoUsuario || 'vazio'}).`,
+        });
         return;
       }
 

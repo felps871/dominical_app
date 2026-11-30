@@ -23,7 +23,7 @@
     "web": {
       "bundler": "metro",
       "output": "static",
-      "favicon": "./assets/images/favicon.png",
+      "favicon": "./assets/images/logo_app.png",
       "name": "Dominical App",
       "shortName": "Dominical",
       "description": "Sistema de gestão acadêmica e controle de frequência",

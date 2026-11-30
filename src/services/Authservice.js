@@ -1,34 +1,40 @@
 import { supabase } from '../supabase';
 import { makeRedirectUri } from 'expo-auth-session';
 
-// 1. Função avançada para verificar o aluno na base antes de cadastrar
-export async function verificarAlunoPorNome(nomeCompleto) {
+// 1. Verificar o aluno na base antes de cadastrar
+export async function verificarAlunoPorNome(nomeCompleto, classeSelecionada) {
   try {
     const nomeLimpo = nomeCompleto.trim();
     if (!nomeLimpo) {
       return { status: 'erro', campo: 'nome', mensagem: 'O nome não pode estar vazio.' };
     }
 
-    const { data, error } = await supabase
+    let query = supabase
       .from('alunos')
-      .select('*')
-      .ilike('nome', nomeLimpo)
-      .maybeSingle();
+      .select('id, nome, classe')
+      .ilike('nome', nomeLimpo);
+
+    if (classeSelecionada) {
+      query = query.eq('classe', classeSelecionada);
+    }
+
+    const { data, error } = await query.maybeSingle();
 
     if (error) {
       console.error('Erro no Supabase ao buscar aluno:', error.message);
-      return { 
-        status: 'erro', 
-        campo: 'nome', 
-        mensagem: 'Erro de comunicação com o banco de dados. Verifique sua internet.' 
+      return {
+        status: 'erro',
+        campo: 'nome',
+        mensagem: 'Não foi possível validar o aluno no banco de dados.',
       };
     }
 
     if (!data) {
-      return { 
-        status: 'erro', 
-        campo: 'nome', 
-        mensagem: 'Nome não encontrado na lista oficial de alunos. Verifique se digitou corretamente ou procure a secretaria.' 
+      return {
+        status: 'erro',
+        campo: 'nome',
+        mensagem:
+          'Aluno não encontrado nesta classe. Confira se digitou seu nome completo exatamente como na chamada ou procure a secretaria.',
       };
     }
 
@@ -39,12 +45,12 @@ export async function verificarAlunoPorNome(nomeCompleto) {
   }
 }
 
-// 2. Função de Cadastro Avançada com tratamento detalhado de erros
+// 2. Cadastro no Supabase Auth
 export async function cadastrarUsuario({ nome, email, senha, tipoUsuario, classe, alunoId }) {
   try {
     const redirectTo = makeRedirectUri({
       scheme: 'dominicalapp',
-      path: '(auth)/login',
+      path: '',
     });
 
     const { data: authData, error: authError } = await supabase.auth.signUp({
@@ -68,10 +74,13 @@ export async function cadastrarUsuario({ nome, email, senha, tipoUsuario, classe
         return { status: 'erro', campo: 'email', mensagem: 'Este e-mail já está cadastrado no sistema.' };
       }
       if (msgErro.includes('password should be')) {
-        return { status: 'erro', campo: 'senha', mensagem: 'A senha é muito fraca. Escolha uma senha mais segura.' };
+        return { status: 'erro', campo: 'senha', mensagem: 'A senha precisa ter pelo menos 6 caracteres.' };
       }
       if (msgErro.includes('invalid email')) {
         return { status: 'erro', campo: 'email', mensagem: 'O formato do e-mail é inválido.' };
+      }
+      if (msgErro.includes('rate limit')) {
+        return { status: 'erro', mensagem: 'Muitas tentativas seguidas. Aguarde alguns minutos e tente novamente.' };
       }
 
       return { status: 'erro', mensagem: authError.message };
@@ -88,6 +97,7 @@ export async function cadastrarUsuario({ nome, email, senha, tipoUsuario, classe
 
     return {
       status: 'sucesso',
+      precisaConfirmarEmail: !authData.session,
       usuario: { email: user.email },
     };
   } catch (error) {
@@ -96,7 +106,7 @@ export async function cadastrarUsuario({ nome, email, senha, tipoUsuario, classe
   }
 }
 
-// 3. Função de Autenticação/Login (Mantida exatamente como estava funcionando)
+// 3. Função de Autenticação/Login
 export async function autenticarUsuario({ email, senha }) {
   try {
     const { data: authData, error: authError } = await supabase.auth.signInWithPassword({

@@ -17,11 +17,11 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
-import { cadastrarUsuario, verificarAlunoPorNome } from '../services/Authservice'; // Serviço integrado com validação
+import { cadastrarUsuario, verificarAlunoPorNome } from '../services/Authservice';
 
 const ROTA_LOGIN = '/';
 
-const SENHA_MINIMA = 5;
+const SENHA_MINIMA = 6;
 
 const SUFIXOS_PAISES =
   'ac ad ae af ag ai al am ao aq ar as at au aw ax az ba bb bd be bf bg bh bi bj bm bn bo br bs bt bw by bz ' +
@@ -268,6 +268,7 @@ export default function Cadastro() {
     senha: '',
     confirmacao: '',
     tipoUsuario: '',
+    classe: '',
   });
   const [aviso, setAviso] = useState(null);
   const [carregando, setCarregando] = useState(false);
@@ -307,8 +308,7 @@ export default function Cadastro() {
       senha: validarSenha(senha),
       confirmacao: validarConfirmacao(senha, confirmacao),
       tipoUsuario: validarTipo(tipoUsuario),
-      classe:
-        tipoUsuario === 'aluno' && !classe ? 'Selecione a sua classe.' : '',
+      classe: tipoUsuario === 'aluno' && !classe ? 'Selecione a sua classe.' : '',
     };
     setErros(novosErros);
     if (Object.values(novosErros).some(Boolean)) return;
@@ -319,12 +319,12 @@ export default function Cadastro() {
 
       // 2. Validação remota na tabela de alunos se o perfil for "aluno"
       if (tipoUsuario === 'aluno') {
-        const verificacao = await verificarAlunoPorNome(nome);
-        
+        const verificacao = await verificarAlunoPorNome(nome, classe);
+
         if (verificacao.status !== 'sucesso') {
-          setErros((atual) => ({ 
-            ...atual, 
-            [verificacao.campo || 'nome']: verificacao.mensagem 
+          setErros((atual) => ({
+            ...atual,
+            [verificacao.campo || 'nome']: verificacao.mensagem,
           }));
           setCarregando(false);
           return;
@@ -333,7 +333,7 @@ export default function Cadastro() {
         alunoId = verificacao.aluno.id;
       }
 
-      // 3. Execução do cadastro no Supabase Auth com tratamento avançado
+      // 3. Execução do cadastro no Supabase Auth
       const resultado = await cadastrarUsuario({
         nome: nome.trim(),
         email: email.trim().toLowerCase(),
@@ -346,7 +346,11 @@ export default function Cadastro() {
       if (resultado.status === 'sucesso') {
         router.replace({
           pathname: ROTA_LOGIN,
-          params: { cadastro: 'ok', email: resultado.usuario.email },
+          params: {
+            cadastro: 'ok',
+            email: resultado.usuario.email,
+            confirmar: resultado.precisaConfirmarEmail ? '1' : '0',
+          },
         });
         return;
       }
@@ -359,9 +363,9 @@ export default function Cadastro() {
       }
     } catch (e) {
       console.warn('Exceção crítica no cadastro:', e);
-      setAviso({ 
-        tipo: 'erro', 
-        texto: 'Não foi possível concluir o cadastro. Verifique sua conexão e tente novamente.' 
+      setAviso({
+        tipo: 'erro',
+        texto: 'Não foi possível concluir o cadastro. Verifique sua conexão e tente novamente.',
       });
     } finally {
       setCarregando(false);
@@ -374,10 +378,7 @@ export default function Cadastro() {
       <StatusBar barStyle={theme.statusBar} backgroundColor="transparent" translucent />
 
       <SafeAreaView style={styles.flex}>
-        <KeyboardAvoidingView
-          style={styles.flex}
-          behavior="padding"
-        >
+        <KeyboardAvoidingView style={styles.flex} behavior="padding">
           <View style={styles.headerTheme}>
             <TouchableOpacity
               onPress={toggleTheme}
