@@ -45,6 +45,8 @@ export default function OnboardingScreen() {
   const scrollRef = useRef(null);
   const [indiceAtual, setIndiceAtual] = useState(0);
 
+  const slideWidth = Math.max(width, 320);
+
   const gradientColors = isDarkMode
     ? ['#0F172A', '#1E293B']
     : ['#F8FAFC', '#EFF6FF'];
@@ -58,20 +60,30 @@ export default function OnboardingScreen() {
     router.replace('/login');
   };
 
+  const irParaSlide = (novoIndice) => {
+    const limitado = Math.max(0, Math.min(novoIndice, SLIDES.length - 1));
+    setIndiceAtual(limitado);
+    scrollRef.current?.scrollTo({
+      x: slideWidth * limitado,
+      y: 0,
+      animated: true,
+    });
+  };
+
   const handleProximo = () => {
     if (indiceAtual < SLIDES.length - 1) {
-      const proximoIndice = indiceAtual + 1;
-      scrollRef.current?.scrollTo({ x: width * proximoIndice, animated: true });
-      setIndiceAtual(proximoIndice);
+      irParaSlide(indiceAtual + 1);
     } else {
       irParaLogin();
     }
   };
 
   const handleScrollEnd = (event) => {
-    const offsetX = event.nativeEvent.contentOffset.x;
-    const novoIndice = Math.round(offsetX / width);
-    setIndiceAtual(novoIndice);
+    const offsetX = event?.nativeEvent?.contentOffset?.x ?? 0;
+    if (!slideWidth) return;
+    const novoIndice = Math.round(offsetX / slideWidth);
+    const limitado = Math.max(0, Math.min(novoIndice, SLIDES.length - 1));
+    setIndiceAtual(limitado);
   };
 
   const ehUltimoSlide = indiceAtual === SLIDES.length - 1;
@@ -105,39 +117,50 @@ export default function OnboardingScreen() {
         </View>
 
         {/* Slides horizontais */}
-        <ScrollView
-          ref={scrollRef}
-          horizontal
-          pagingEnabled
-          showsHorizontalScrollIndicator={false}
-          onMomentumScrollEnd={handleScrollEnd}
-          scrollEventThrottle={16}
-        >
-          {SLIDES.map((slide) => (
-            <View key={slide.id} style={[styles.slide, { width }]}>
-              <View style={styles.visualArea}>
-                <View
-                  style={[
-                    styles.haloCircle,
-                    {
-                      backgroundColor: isDarkMode
-                        ? 'rgba(37, 99, 235, 0.14)'
-                        : 'rgba(37, 99, 235, 0.08)',
-                    },
-                  ]}
-                />
-                <View style={styles.iconCircle}>
-                  <Ionicons name={slide.icon} size={42} color="#FFF" />
+        <View style={styles.carouselWrapper}>
+          <ScrollView
+            ref={scrollRef}
+            horizontal
+            pagingEnabled
+            bounces={false}
+            showsHorizontalScrollIndicator={false}
+            onMomentumScrollEnd={handleScrollEnd}
+            onScrollEndDrag={handleScrollEnd}
+            scrollEventThrottle={16}
+            contentContainerStyle={styles.scrollContent}
+          >
+            {SLIDES.map((slide) => (
+              <View
+                key={slide.id}
+                style={[
+                  styles.slide,
+                  { width: slideWidth, minWidth: slideWidth, maxWidth: slideWidth },
+                ]}
+              >
+                <View style={styles.visualArea}>
+                  <View
+                    style={[
+                      styles.haloCircle,
+                      {
+                        backgroundColor: isDarkMode
+                          ? 'rgba(37, 99, 235, 0.14)'
+                          : 'rgba(37, 99, 235, 0.08)',
+                      },
+                    ]}
+                  />
+                  <View style={styles.iconCircle}>
+                    <Ionicons name={slide.icon} size={42} color="#FFF" />
+                  </View>
+                </View>
+
+                <View style={styles.textArea}>
+                  <Text style={[styles.titulo, { color: corTexto }]}>{slide.titulo}</Text>
+                  <Text style={[styles.descricao, { color: corSub }]}>{slide.descricao}</Text>
                 </View>
               </View>
-
-              <View style={styles.textArea}>
-                <Text style={[styles.titulo, { color: corTexto }]}>{slide.titulo}</Text>
-                <Text style={[styles.descricao, { color: corSub }]}>{slide.descricao}</Text>
-              </View>
-            </View>
-          ))}
-        </ScrollView>
+            ))}
+          </ScrollView>
+        </View>
 
         {/* Indicadores + Botão Próximo / Começar */}
         <View style={styles.footer}>
@@ -145,8 +168,10 @@ export default function OnboardingScreen() {
             {SLIDES.map((slide, idx) => {
               const ativo = idx === indiceAtual;
               return (
-                <View
+                <TouchableOpacity
                   key={slide.id}
+                  onPress={() => irParaSlide(idx)}
+                  activeOpacity={0.7}
                   style={[
                     styles.dot,
                     ativo
@@ -189,6 +214,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: 20,
     paddingTop: 8,
+    zIndex: 2,
   },
   themeBtn: {
     width: 38,
@@ -205,29 +231,39 @@ const styles = StyleSheet.create({
     borderWidth: 1,
   },
   pularText: { fontSize: 13, fontWeight: '700' },
-  slide: {
+  carouselWrapper: {
     flex: 1,
+    width: '100%',
+    overflow: 'hidden',
+  },
+  scrollContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  slide: {
+    flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 28,
+    paddingVertical: 16,
   },
   visualArea: {
-    width: 240,
-    height: 240,
+    width: 220,
+    height: 220,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 28,
+    marginBottom: 24,
   },
   haloCircle: {
     position: 'absolute',
-    width: 220,
-    height: 220,
-    borderRadius: 110,
+    width: 210,
+    height: 210,
+    borderRadius: 105,
   },
   iconCircle: {
-    width: 96,
-    height: 96,
-    borderRadius: 48,
+    width: 92,
+    height: 92,
+    borderRadius: 46,
     backgroundColor: '#2563EB',
     alignItems: 'center',
     justifyContent: 'center',
@@ -237,7 +273,12 @@ const styles = StyleSheet.create({
     shadowRadius: 14,
     elevation: 6,
   },
-  textArea: { alignItems: 'center', gap: 10 },
+  textArea: {
+    width: '100%',
+    maxWidth: 420,
+    alignItems: 'center',
+    gap: 10,
+  },
   titulo: {
     fontSize: 24,
     fontWeight: '800',
@@ -253,6 +294,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24,
     paddingBottom: 28,
     gap: 20,
+    zIndex: 2,
   },
   dotsRow: {
     flexDirection: 'row',
@@ -262,6 +304,7 @@ const styles = StyleSheet.create({
   },
   dot: {
     height: 8,
+    width: 8,
     borderRadius: 4,
   },
   dotAtivo: {
