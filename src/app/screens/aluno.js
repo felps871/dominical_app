@@ -73,12 +73,18 @@ export default function AlunoScreen() {
   const [confirmarSenha, setConfirmarSenha] = useState('');
   const [salvandoSenha, setSalvandoSenha] = useState(false);
 
+  // Seletor e histórico anual de presenças para cálculo por trimestre
+  const trimestreAtualNum = Math.floor(new Date().getMonth() / 3) + 1;
+  const [trimestreSelecionado, setTrimestreSelecionado] = useState(trimestreAtualNum);
+  const [presencasAno, setPresencasAno] = useState([]);
+
   // Estado da frequência individual do aluno
   const [frequencia, setFrequencia] = useState({
-    mes: 0,
+    trimestre: 0,
     ano: 0,
-    aulasPresentesMes: 0,
-    aulasTotaisMes: 0,
+    labelTrimestre: `${trimestreAtualNum}º Trimestre`,
+    aulasPresentesTrimestre: 0,
+    aulasTotaisTrimestre: 0,
     aulasPresentesAno: 0,
     aulasTotaisAno: 0,
   });
@@ -304,6 +310,28 @@ export default function AlunoScreen() {
     );
   };
 
+  const calcularResumoTrimestre = (listaAno, numTrimestre) => {
+    const listaTrim = listaAno.filter((item) => {
+      const [, mesStr] = item.data.split('T')[0].split('-');
+      const mesItem = parseInt(mesStr, 10);
+      const triItem = Math.floor((mesItem - 1) / 3) + 1;
+      return triItem === numTrimestre;
+    });
+
+    const totais = listaTrim.length;
+    const presentes = listaTrim.filter((p) => p.presente === true).length;
+    const pct = totais > 0 ? Math.round((presentes / totais) * 100) : 0;
+
+    return {
+      numero: numTrimestre,
+      label: `${numTrimestre}º Trimestre`,
+      curto: `${numTrimestre}º T`,
+      pct,
+      presentes,
+      totais,
+    };
+  };
+
   const fetchFrequencia = async (alunoIdNumerico) => {
     try {
       const { data: presencas, error } = await supabase
@@ -311,37 +339,33 @@ export default function AlunoScreen() {
         .select('*')
         .eq('aluno_id', alunoIdNumerico);
 
-      if (error || !presencas || presencas.length === 0) return;
+      if (error || !presencas || presencas.length === 0) {
+        setPresencasAno([]);
+        return;
+      }
 
-      const agora = new Date();
-      const mesAtual = agora.getMonth() + 1;
-      const anoAtual = agora.getFullYear();
+      const anoAtual = new Date().getFullYear();
 
-      const presencasMes = presencas.filter((item) => {
-        if (!item.data) return false;
-        const [anoStr, mesStr] = item.data.split('T')[0].split('-');
-        return parseInt(mesStr, 10) === mesAtual && parseInt(anoStr, 10) === anoAtual;
-      });
-
-      const presencasAno = presencas.filter((item) => {
+      const filtradasAno = presencas.filter((item) => {
         if (!item.data) return false;
         const [anoStr] = item.data.split('T')[0].split('-');
         return parseInt(anoStr, 10) === anoAtual;
       });
 
-      const totaisMes = presencasMes.length;
-      const presentesMes = presencasMes.filter(p => p.presente === true).length;
-      const pctMes = totaisMes > 0 ? Math.round((presentesMes / totaisMes) * 100) : 0;
+      setPresencasAno(filtradasAno);
 
-      const totaisAno = presencasAno.length;
-      const presentesAno = presencasAno.filter(p => p.presente === true).length;
+      const totaisAno = filtradasAno.length;
+      const presentesAno = filtradasAno.filter((p) => p.presente === true).length;
       const pctAno = totaisAno > 0 ? Math.round((presentesAno / totaisAno) * 100) : 0;
 
+      const resumoTriAtual = calcularResumoTrimestre(filtradasAno, trimestreAtualNum);
+
       setFrequencia({
-        mes: pctMes,
+        trimestre: resumoTriAtual.pct,
         ano: pctAno,
-        aulasPresentesMes: presentesMes,
-        aulasTotaisMes: totaisMes,
+        labelTrimestre: resumoTriAtual.label,
+        aulasPresentesTrimestre: resumoTriAtual.presentes,
+        aulasTotaisTrimestre: resumoTriAtual.totais,
         aulasPresentesAno: presentesAno,
         aulasTotaisAno: totaisAno,
       });
@@ -442,7 +466,9 @@ export default function AlunoScreen() {
   const corSub = theme.subtext || (isDarkMode ? '#94A3B8' : '#64748B');
   const corIconeBox = isDarkMode ? '#334155' : '#F1F5F9';
 
-  const badgeMes = getBadgeAssiduidade(frequencia.mes);
+  const resumoSelecionado = calcularResumoTrimestre(presencasAno, trimestreSelecionado);
+  const badgeTrimestreAtual = getBadgeAssiduidade(frequencia.trimestre);
+  const badgeSelecionado = getBadgeAssiduidade(resumoSelecionado.pct);
   const badgeAno = getBadgeAssiduidade(frequencia.ano);
 
   // ---------- Valores da Leitura da Semana ----------
@@ -645,19 +671,25 @@ export default function AlunoScreen() {
             >
               <View style={styles.miniCardRow}>
                 <View style={styles.miniCardInfoLeft}>
-                  <View style={[styles.statIconBox, { backgroundColor: badgeMes.bg }]}>
-                    <Ionicons name="stats-chart" size={18} color={badgeMes.color} />
+                  <View style={[styles.statIconBox, { backgroundColor: badgeTrimestreAtual.bg }]}>
+                    <Ionicons name="stats-chart" size={18} color={badgeTrimestreAtual.color} />
                   </View>
                   <View>
-                    <Text style={[styles.miniCardLabel, { color: corSub }]}>Taxa do Mês</Text>
-                    <Text style={[styles.miniCardTitle, { color: corTexto }]}>{frequencia.mes}% de presença</Text>
+                    <Text style={[styles.miniCardLabel, { color: corSub }]}>
+                      Taxa do {frequencia.labelTrimestre}
+                    </Text>
+                    <Text style={[styles.miniCardTitle, { color: corTexto }]}>
+                      {frequencia.trimestre}% de presença
+                    </Text>
                   </View>
                 </View>
 
                 <View style={styles.miniCardRight}>
-                  <View style={[styles.badgeContainer, { backgroundColor: badgeMes.bg }]}>
-                    <Ionicons name={badgeMes.icon} size={12} color={badgeMes.color} />
-                    <Text style={[styles.badgeText, { color: badgeMes.color }]}>{badgeMes.text}</Text>
+                  <View style={[styles.badgeContainer, { backgroundColor: badgeTrimestreAtual.bg }]}>
+                    <Ionicons name={badgeTrimestreAtual.icon} size={12} color={badgeTrimestreAtual.color} />
+                    <Text style={[styles.badgeText, { color: badgeTrimestreAtual.color }]}>
+                      {badgeTrimestreAtual.text}
+                    </Text>
                   </View>
                   <Ionicons
                     name={mostrarDetalhesFreq ? 'chevron-up' : 'chevron-down'}
@@ -672,24 +704,63 @@ export default function AlunoScreen() {
                 <View style={styles.expandedFreqContainer}>
                   <View style={[styles.divider, { backgroundColor: corBorda }]} />
 
+                  {/* SELETOR DE TRIMESTRE (1º a 4º) */}
+                  <View style={styles.seletorTrimestreRow}>
+                    {[1, 2, 3, 4].map((num) => {
+                      const ativo = trimestreSelecionado === num;
+                      return (
+                        <TouchableOpacity
+                          key={num}
+                          onPress={() => setTrimestreSelecionado(num)}
+                          activeOpacity={0.8}
+                          style={[
+                            styles.trimestreChip,
+                            {
+                              backgroundColor: ativo ? '#2563EB' : corIconeBox,
+                              borderColor: ativo ? '#2563EB' : corBorda,
+                            },
+                          ]}
+                        >
+                          <Text
+                            style={[
+                              styles.trimestreChipText,
+                              { color: ativo ? '#FFFFFF' : corTexto },
+                            ]}
+                          >
+                            {num}º T
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
+                  {/* MÉTRICA TRIMESTRAL */}
                   <View style={styles.freqMetricContainer}>
                     <View style={styles.freqHeaderRow}>
-                      <Text style={[styles.freqLabel, { color: corTexto }]}>Mensal</Text>
-                      <Text style={[styles.freqValueText, { color: corTexto }]}>{frequencia.mes}%</Text>
+                      <Text style={[styles.freqLabel, { color: corTexto }]}>
+                        Trimestral ({resumoSelecionado.label})
+                      </Text>
+                      <Text style={[styles.freqValueText, { color: corTexto }]}>
+                        {resumoSelecionado.pct}%
+                      </Text>
                     </View>
                     <View style={styles.progressBarBackground}>
                       <View
                         style={[
                           styles.progressBarFill,
-                          { width: `${frequencia.mes}%`, backgroundColor: badgeMes.color },
+                          {
+                            width: `${resumoSelecionado.pct}%`,
+                            backgroundColor: badgeSelecionado.color,
+                          },
                         ]}
                       />
                     </View>
                     <Text style={[styles.freqSubtext, { color: corSub }]}>
-                      {frequencia.aulasPresentesMes} de {frequencia.aulasTotaisMes} aulas registradas
+                      {resumoSelecionado.presentes} de {resumoSelecionado.totais} aulas registradas
                     </Text>
                   </View>
 
+                  {/* MÉTRICA ANUAL */}
                   <View style={[styles.freqMetricContainer, { marginTop: 14 }]}>
                     <View style={styles.freqHeaderRow}>
                       <Text style={[styles.freqLabel, { color: corTexto }]}>Anual</Text>
@@ -1137,6 +1208,24 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   expandedFreqContainer: { marginTop: 12 },
+
+  seletorTrimestreRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 14,
+  },
+  trimestreChip: {
+    flex: 1,
+    paddingVertical: 7,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  trimestreChipText: {
+    fontSize: 12,
+    fontWeight: '700',
+  },
 
   loadingContainer: {
     padding: 24,

@@ -19,7 +19,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useTheme } from '../context/ThemeContext';
 import { cadastrarUsuario, verificarAlunoPorNome } from '../services/Authservice';
 
-const ROTA_LOGIN = '/';
+const ROTA_LOGIN = '/login';
 
 const SENHA_MINIMA = 6;
 

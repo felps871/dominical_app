@@ -27,6 +27,13 @@ const formatarTipo = (tipo) => {
   return tipo.charAt(0).toUpperCase() + tipo.slice(1).toLowerCase();
 };
 
+// Extrai apenas o primeiro nome do usuário para exibição em saudações
+const getPrimeiroNome = (nomeCompleto, fallback = 'Superintendente') => {
+  const limpo = String(nomeCompleto || '').trim();
+  if (!limpo) return fallback;
+  return limpo.split(/\s+/)[0];
+};
+
 // Retorna a data de hoje no formato brasileiro: "DD/MM/AAAA"
 const getHojeBR = () => {
   const hoje = new Date();
@@ -95,9 +102,10 @@ export default function Home() {
   const [salvandoSenha, setSalvandoSenha] = useState(false);
 
   const nomeUsuario = perfil.nome || params.userName || 'Superintendente';
+  const primeiroNomeUsuario = getPrimeiroNome(nomeUsuario, 'Superintendente');
   const classeUsuario =
     perfil.classe || (perfil.tipo ? formatarTipo(perfil.tipo) : 'Superintendente');
-  const inicial = String(nomeUsuario).trim().charAt(0).toUpperCase() || 'S';
+  const inicial = String(primeiroNomeUsuario).trim().charAt(0).toUpperCase() || 'S';
 
   const getSaudacao = () => {
     const hora = new Date().getHours();
@@ -320,7 +328,7 @@ export default function Home() {
       <View style={[styles.header, { backgroundColor: isDarkMode ? '#020617' : '#0F172A' }]}>
         <View style={styles.headerTextContainer}>
           <Text style={styles.headerSubtitle}>
-            {getSaudacao()}, {nomeUsuario}!
+            {getSaudacao()}, {primeiroNomeUsuario}!
           </Text>
           <Text style={styles.headerTitle}>Gestão EBD</Text>
         </View>

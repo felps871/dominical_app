@@ -23,7 +23,9 @@ export default function FinancialEntryScreen() {
   const [type, setType] = useState('entrada');
   const [amountRaw, setAmountRaw] = useState('');
   const [formattedDisplay, setFormattedDisplay] = useState('R$ 0,00');
-  const [selectedQuarterInput, setSelectedQuarterInput] = useState(1);
+  const [selectedQuarterInput, setSelectedQuarterInput] = useState(
+    Math.floor(new Date().getMonth() / 3) + 1
+  );
   const [year, setYear] = useState(new Date().getFullYear().toString());
   const [description, setDescription] = useState('');
   const [loading, setLoading] = useState(false);
@@ -44,8 +46,7 @@ export default function FinancialEntryScreen() {
       const { data, error } = await supabase
         .from('financeiro')
         .select('*')
-        .eq('user_id', user.id)
-        .order('created_at', { ascending: false });
+        .order('id', { ascending: false });
 
       if (error) {
         console.log('Erro ao carregar finanças:', error.message);
@@ -82,7 +83,7 @@ export default function FinancialEntryScreen() {
   };
 
   const handleSave = async () => {
-    if (!amountRaw || parseInt(amountRaw) === 0 || !year) {
+    if (!amountRaw || parseInt(amountRaw, 10) === 0 || !year) {
       Alert.alert('Erro', 'Preencha o valor e o ano corretamente.');
       return;
     }
@@ -104,7 +105,7 @@ export default function FinancialEntryScreen() {
         amount: numericAmount,
         formatted_amount: formattedDisplay,
         quarter: selectedQuarterInput,
-        year: parseInt(year),
+        year: parseInt(year, 10),
         description: description || 'Sem descrição',
       };
 
@@ -129,7 +130,7 @@ export default function FinancialEntryScreen() {
   const handleClearAll = () => {
     Alert.alert(
       'Limpar Dados',
-      'Deseja apagar todos os seus registros financeiros?',
+      'Deseja apagar todos os registros financeiros?',
       [
         { text: 'Cancelar', style: 'cancel' },
         {  
@@ -140,7 +141,11 @@ export default function FinancialEntryScreen() {
             const user = authData?.user;
             if (!user) return;
 
-            const { error } = await supabase.from('financeiro').delete().eq('user_id', user.id);
+            const { error } = await supabase
+              .from('financeiro')
+              .delete()
+              .not('id', 'is', null);
+
             if (error) {
               Alert.alert('Erro', error.message);
             } else {
@@ -155,17 +160,17 @@ export default function FinancialEntryScreen() {
   // Filtragem dos registros com base no filtro selecionado no topo
   const filteredRecords = records.filter(item => {
     if (filterQuarter === 'todos') return true;
-    return item.quarter === filterQuarter;
+    return Number(item.quarter) === filterQuarter;
   });
 
   // Cálculos financeiros baseados nos registros filtrados
   const totalEntrada = filteredRecords
     .filter(r => r.type === 'entrada')
-    .reduce((acc, r) => acc + Number(r.amount), 0);
+    .reduce((acc, r) => acc + Number(r.amount || 0), 0);
 
   const totalSaida = filteredRecords
     .filter(r => r.type === 'saida')
-    .reduce((acc, r) => acc + Number(r.amount), 0);
+    .reduce((acc, r) => acc + Number(r.amount || 0), 0);
 
   const saldoLiquido = totalEntrada - totalSaida;
 
@@ -363,7 +368,7 @@ export default function FinancialEntryScreen() {
                 <Text style={[styles.listSubText, { color: corSub }]}>{item.quarter}º Trimestre / {item.year}</Text>
               </View>
               <Text style={[styles.listAmount, { color: item.type === 'entrada' ? '#22c55e' : '#ef4444' }]}>
-                {item.type === 'entrada' ? '+' : '-'} {item.formatted_amount}
+                {item.type === 'entrada' ? '+' : '-'} {item.formatted_amount || Number(item.amount || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })}
               </Text>
             </View>
           ))
