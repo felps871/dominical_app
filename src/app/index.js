@@ -78,12 +78,14 @@ export default function OnboardingScreen() {
     }
   };
 
-  const handleScrollEnd = (event) => {
+  const atualizarIndicePeloScroll = (event) => {
     const offsetX = event?.nativeEvent?.contentOffset?.x ?? 0;
     if (!slideWidth) return;
     const novoIndice = Math.round(offsetX / slideWidth);
     const limitado = Math.max(0, Math.min(novoIndice, SLIDES.length - 1));
-    setIndiceAtual(limitado);
+    if (limitado !== indiceAtual) {
+      setIndiceAtual(limitado);
+    }
   };
 
   const ehUltimoSlide = indiceAtual === SLIDES.length - 1;
@@ -124,9 +126,10 @@ export default function OnboardingScreen() {
             pagingEnabled
             bounces={false}
             showsHorizontalScrollIndicator={false}
-            onMomentumScrollEnd={handleScrollEnd}
-            onScrollEndDrag={handleScrollEnd}
+            onScroll={atualizarIndicePeloScroll}
+            onMomentumScrollEnd={atualizarIndicePeloScroll}
             scrollEventThrottle={16}
+            style={styles.scrollView}
             contentContainerStyle={styles.scrollContent}
           >
             {SLIDES.map((slide) => (
@@ -234,36 +237,41 @@ const styles = StyleSheet.create({
   carouselWrapper: {
     flex: 1,
     width: '100%',
-    overflow: 'hidden',
+  },
+  scrollView: {
+    flex: 1,
+    width: '100%',
   },
   scrollContent: {
+    flexGrow: 1,
     flexDirection: 'row',
     alignItems: 'center',
   },
   slide: {
+    height: '100%',
     flexShrink: 0,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 28,
-    paddingVertical: 16,
+    paddingVertical: 12,
   },
   visualArea: {
-    width: 220,
-    height: 220,
+    width: 200,
+    height: 200,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 24,
+    marginBottom: 20,
   },
   haloCircle: {
     position: 'absolute',
-    width: 210,
-    height: 210,
-    borderRadius: 105,
+    width: 190,
+    height: 190,
+    borderRadius: 95,
   },
   iconCircle: {
-    width: 92,
-    height: 92,
-    borderRadius: 46,
+    width: 88,
+    height: 88,
+    borderRadius: 44,
     backgroundColor: '#2563EB',
     alignItems: 'center',
     justifyContent: 'center',
@@ -277,23 +285,24 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 420,
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
   },
   titulo: {
-    fontSize: 24,
+    fontSize: 23,
     fontWeight: '800',
     textAlign: 'center',
     letterSpacing: -0.4,
   },
   descricao: {
-    fontSize: 15,
-    lineHeight: 22,
+    fontSize: 14,
+    lineHeight: 21,
     textAlign: 'center',
   },
   footer: {
     paddingHorizontal: 24,
-    paddingBottom: 28,
-    gap: 20,
+    paddingBottom: 24,
+    paddingTop: 8,
+    gap: 18,
     zIndex: 2,
   },
   dotsRow: {
