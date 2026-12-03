@@ -23,6 +23,7 @@ import { useTheme } from '../context/ThemeContext';
 import { autenticarUsuario } from '../services/Authservice';
 
 const ROTA_CADASTRO = '/cadastro';
+const ROTA_ESQUECI_SENHA = '/esqueci-senha';
 
 // Chaves usadas no armazenamento
 const CHAVE_LEMBRAR = 'lembrar_de_mim';
@@ -409,6 +410,26 @@ export default function Login() {
                   </View>
                 )}
 
+                {/* Esqueci minha senha */}
+                <View style={styles.esqueciLinha}>
+                  <TouchableOpacity
+                    onPress={() =>
+                      router.push({
+                        pathname: ROTA_ESQUECI_SENHA,
+                        params: email.trim() ? { email: email.trim() } : undefined,
+                      })
+                    }
+                    activeOpacity={0.6}
+                    hitSlop={{ top: 10, bottom: 10, left: 8, right: 8 }}
+                    accessibilityRole="link"
+                    accessibilityLabel="Esqueci minha senha"
+                  >
+                    <Text style={[styles.esqueciLink, { color: corLink }]}>
+                      Esqueci minha senha
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
                 {/* Interruptor: Lembrar de mim */}
                 <View style={styles.lembrarLinha}>
                   <Switch
@@ -582,6 +603,15 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13,
     fontWeight: '500',
+  },
+  esqueciLinha: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    marginTop: 8,
+  },
+  esqueciLink: {
+    fontSize: 13,
+    fontWeight: '600',
   },
   lembrarLinha: {
     flexDirection: 'row',
