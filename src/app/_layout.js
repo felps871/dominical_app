@@ -73,7 +73,7 @@ export default function RootLayout() {
           queryParams = Object.fromEntries(new URLSearchParams(queryStr));
         }
 
-        const { access_token, refresh_token } = queryParams;
+        const { access_token, refresh_token, type } = queryParams;
 
         if (access_token && refresh_token) {
           const { error } = await supabase.auth.setSession({
@@ -82,7 +82,11 @@ export default function RootLayout() {
           });
 
           if (!error) {
-            router.replace('/(tabs)/superintendente');
+            if (type === 'recovery' || url.includes('redefinir-senha')) {
+              router.replace('/redefinir-senha');
+            } else {
+              router.replace('/screens/superintendente');
+            }
           }
         }
       } catch (error) {
