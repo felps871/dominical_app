@@ -4,16 +4,17 @@
     "slug": "dominical-app",
     "version": "3.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/logo_App.png",
+    "icon": "./assets/images/logo_app.png",
     "scheme": "dominicalapp",
     "userInterfaceStyle": "automatic",
     "ios": {
-      "icon": "./assets/images/logo_App.png"
+      "icon": "./assets/images/logo_app.png"
     },
     "android": {
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
-        "foregroundImage": "./assets/images/logo_App.png",
+        "foregroundImage": "./assets/images/logo_app.png",
         "backgroundImage": "./assets/images/logo_tela.png",
         "monochromeImage": "./assets/images/logo_tela.png"
       },
