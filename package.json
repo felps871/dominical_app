@@ -53,7 +53,7 @@
     "android": "expo run:android",
     "ios": "expo run:ios",
     "web": "expo start --web",
-    "build:web": "npx expo export --platform web --clear && npx workbox-cli generateSW workbox-config.js",
+    "build:web": "npx expo export --platform web --clear",
     "lint": "expo lint"
   },
   "private": true
